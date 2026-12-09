@@ -1,0 +1,33 @@
+# Два процесса из одного образа: cron — расписание (сводка, проверка порогов, отложенные поручения), inbox — сообщения
+# бота. С ботом их связывает только ./exchange (docs/inbox.md каркаса): журнал и состояние в ./data бот не видит.
+x-assistant: &assistant
+  build:
+    context: .
+    secrets: [github_token]
+  image: jericho-server:latest
+  restart: unless-stopped
+  init: true                           # сигналы и дочерние процессы — как у обычной программы, а не у процесса 1
+  env_file:
+    - path: .env                       # GEMINI_API_KEY; .env в git не идёт
+      required: false
+  volumes:
+    - ./data:/data                     # журнал, состояние, отчёты — переживают пересборку
+    - ./config:/config:ro              # local.toml этой машины, ключ входа на хост
+    - ./exchange:/exchange             # папка обмена с ботом
+  extra_hosts:
+    - host.docker.internal:host-gateway    # хост — для SSH к обёртке jericho-host
+  mem_limit: 384m
+  cpus: 0.5
+  logging:
+    options: {max-size: "5m", max-file: "3"}
+
+services:
+  cron:
+    <<: *assistant
+  inbox:
+    <<: *assistant
+    command: ["jericho_server", "inbox"]
+
+secrets:
+  github_token:
+    environment: GITHUB_TOKEN            # токен только на чтение репозитория каркаса

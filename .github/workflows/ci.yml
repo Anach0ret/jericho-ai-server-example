@@ -1,0 +1,66 @@
+# Проверки примера на каждый push и pull request: тесты, типы, линтер и правила каркаса (`check`) ассистента; тесты
+# бота-образца; файлы для хоста из образца файла машины — собираются и проходят проверку синтаксиса bash. Обёртка
+# хоста — граница безопасности: сломанной она в main не попадёт. Чужие действия — по хешу коммита.
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  assistant:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4.4.0
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e  # v6.8.0
+        with:
+          version: "0.12.5"
+      # Каркас из приватного репозитория — токен на чтение в секрете FRAMEWORK_TOKEN; из публичного он не нужен.
+      - name: Доступ к каркасу
+        env:
+          FRAMEWORK_TOKEN: ${{ secrets.FRAMEWORK_TOKEN }}
+        run: |
+          if [ -n "$FRAMEWORK_TOKEN" ]; then
+            git config --global url."https://x-access-token:${FRAMEWORK_TOKEN}@github.com/".insteadOf "https://github.com/"
+          fi
+      - name: Зависимости
+        run: uv sync --locked
+      - name: Тесты
+        run: uv run pytest -q
+      - name: Типы
+        run: uvx basedpyright --pythonpath .venv/bin/python src tests
+      - name: Линтер
+        run: uvx ruff@0.14.0 check src tests
+      - name: Правила каркаса
+        run: uv run jericho_server check
+      - name: Файлы для хоста из образца файла машины
+        run: |
+          mkdir -p "$RUNNER_TEMP/config"
+          cp deploy/local.example.toml "$RUNNER_TEMP/config/local.toml"
+          JERICHO_CONFIG_DIR="$RUNNER_TEMP/config" uv run jericho_server host-script --out "$RUNNER_TEMP/host"
+          for file in "$RUNNER_TEMP/host/jericho-host" "$RUNNER_TEMP"/host/helpers/*; do bash -n "$file"; done
+
+  bot:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: bot
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4.4.0
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e  # v6.8.0
+        with:
+          version: "0.12.5"
+      - name: Зависимости
+        run: uv sync --locked
+      - name: Тесты
+        run: uv run pytest -q
+      - name: Типы
+        run: uvx basedpyright src tests
+      - name: Линтер
+        run: uvx ruff@0.14.0 check src tests

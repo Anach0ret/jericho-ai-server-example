@@ -1,0 +1,45 @@
+# Сервер: /srv/jericho/compose.yaml. Образы собраны на машине разработки и привезены `deploy/push.sh`
+# (docker save | docker load), поэтому здесь нет build: — этот файл понимает и docker-compose 1.29.
+#
+#   cd /srv/jericho && docker-compose down && docker-compose up -d        # запуск и обновление; журналы — docker-compose logs -f
+#
+# Именно down, затем up: docker-compose 1.29 с Docker 29 не умеет пересоздавать контейнеры из нового образа
+# (KeyError: 'ContainerConfig') — останавливает старые и падает. Создание с нуля у него работает.
+#
+# Три процесса: cron (сводка, проверка порогов, отложенные поручения) и inbox (сообщения бота) — ассистент;
+# bot — транспорт. Общий у них только ./exchange.
+
+x-assistant: &assistant
+  image: jericho-server:latest
+  restart: unless-stopped
+  init: true
+  env_file: [assistant.env]              # GEMINI_API_KEY
+  volumes:
+    - ./data:/data                       # журнал, состояние, отчёты
+    - ./config:/config:ro                # local.toml, ключ входа на хост, known_hosts
+    - ./exchange:/exchange               # обмен с ботом
+  extra_hosts:
+    - "host.docker.internal:host-gateway"
+  mem_limit: 256m
+  cpus: 1.0                              # с 0,5 ядра сборка ассистента шла 7 с, с ядром — 3 с (inbox собирает заранее)
+  logging:
+    driver: json-file
+    options: {max-size: "5m", max-file: "3"}
+
+services:
+  cron:
+    <<: *assistant
+  inbox:
+    <<: *assistant
+    command: ["jericho_server", "inbox"]
+  bot:
+    image: jericho-bot:latest            # транспорт по docs/inbox.md каркаса: бот-образец bot/ или свой (BOT_DIR в push.sh)
+    restart: unless-stopped
+    env_file: [bot.env]                  # BOT_TOKEN, ALLOWED_USER_IDS, OWNER_ID
+    volumes:
+      - ./exchange:/exchange
+    mem_limit: 128m
+    cpus: 0.25
+    logging:
+      driver: json-file
+      options: {max-size: "5m", max-file: "3"}

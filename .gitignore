@@ -1,0 +1,15 @@
+.venv/
+__pycache__/
+.pytest_cache/
+
+# Docker: данные и ключи этой машины
+data/
+.env
+compose.override.yaml
+exchange/
+config/*
+!config/local.example.toml
+
+# Выкатка: ключ контейнера и собранные файлы; файл этой машины (Telegram ID, сайты) — из deploy/local.example.toml
+deploy/build/
+deploy/local.toml

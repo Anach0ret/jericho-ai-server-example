@@ -1,0 +1,20 @@
+# Файл машины сервера: /srv/jericho/config/local.toml (install.sh кладёт его туда с правами 600).
+# Всё про конкретный сервер — здесь, а не в коде. Скопируй как local.toml и впиши своё.
+
+# Права: владелец — всё, с «да»; остальные из inbox.users — только читать (default_user_risk = "read").
+user_risk = { "123456789" = "effect" }
+
+[inbox]
+users = { "123456789" = "владелец" }      # Telegram ID → имя для журнала; несколько людей — только с моделью по ключу (E016)
+
+[server]
+owner = "123456789"                       # журналы, записи и код сайтов — только ему; записи «как есть» — ему в чат
+sites = ["example.com", "shop.example.com"]           # проверка по HTTPS и карточка сайта
+projects = "/srv/projects"                # корень проектов сайтов на хосте: <корень>/<проект>/backend/data/logs
+# Выкатка сайта — команда хоста, имя сайта добавляется последним аргументом. Пусто — выкатки нет.
+deploy = ["/usr/bin/sudo", "-u", "deploy", "-H", "/usr/local/bin/deploy-site"]
+restartable = ["shop_backend"]            # перезапуск — только этих контейнеров и после «да»
+deployable = ["shop"]                     # выкатка — только этих сайтов и после «да»
+# exchange_on_host = "/srv/jericho/exchange"   # папка обмена с ботом на хосте (как в compose.yaml)
+# exchange_uid = 1000                          # uid бота и ассистента в контейнерах
+host = "ssh -i /config/host_key -o BatchMode=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile=/config/known_hosts -o ConnectTimeout=5 jericho@host.docker.internal"
